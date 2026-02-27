@@ -1,39 +1,35 @@
 {% extends 'base.html' %}
 
-{% block 'title' %} Novo Agendamento {% endblock %}
+{% block 'title' %}Novo Agendamento{% endblock %}
 
 {% block 'body' %}
+<section class="page-shell">
+  <header class="mb-3">
+    <h1 class="page-title">Cadastrar Agendamento</h1>
+    <p class="page-subtitle">Escolha data e serviços para concluir o agendamento.</p>
+  </header>
 
-<div class="container">
-    <div style="text-align: center">
-        <br>
+  {% include "partials/_messages.html" %}
 
-        <h2>Cadastrar Agendamento</h2>
-
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert {{message.tags}}">{{message}}</div>
-            {% endfor %}
-        {% endif %}
-
-    </div>
-    <br>
-    <form action="{% url 'novo_agendamento' %}" method="POST" >{% csrf_token %}
-        <label>Data do Agendamento:</label>
-        <input style="width: 30%" type="datetime-local" class="form-control" name="data">
-        <br>
-        <label>Serviço:</label>
-        <br>
-        <select name="servicos" multiple class="form-select">
-            {% for servico in servicos %}
-                <option value="{{ servico.id}}">{{ servico.descricao}} - R${{ servico.valor }}</option>
-            {% endfor %}
-        </select>
-        <br>
-        <br>
-        <input class="btn btn-success btn-sm" type="Submit" value="Salvar">&nbsp&nbsp&nbsp
-        <a href="{% url 'agendamentos' %}" class="btn btn-primary btn-sm">Cancelar</a>
+  <section class="page-card">
+    <form action="{% url 'novo_agendamento' %}" method="POST">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="mb-3">
+        <label for="{{ form.data.id_for_label }}" class="form-label">Data do Agendamento</label>
+        {{ form.data }}
+      </div>
+      <div class="mb-3">
+        <label for="{{ form.servicos.id_for_label }}" class="form-label">Serviços</label>
+        {{ form.servicos }}
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" type="submit">Salvar</button>
+        <a href="{% url 'agendamentos' %}" class="btn btn-outline-secondary">Cancelar</a>
+      </div>
     </form>
-</div>
-
+  </section>
+</section>
 {% endblock %}

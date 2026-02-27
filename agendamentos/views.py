@@ -1,371 +1,287 @@
-from django.shortcuts import render, redirect
 from django.contrib import messages
-from django.contrib.messages import constants
-from django.urls import reverse
-from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
-from datetime import datetime, timedelta
-from .models import Servico, Agendamento
-from django.db.models.functions import ExtractWeek
+from django.core.exceptions import ValidationError
 from django.db.models import Sum
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+
+from .forms import AgendamentoForm, FiltroPeriodoForm, StatusAgendamentoForm
+from .models import Agendamento, Servico
+from .services import (
+    atualizar_agendamento,
+    calcular_metricas_negocio,
+    criar_agendamento,
+    listar_agendamentos,
+)
+
+
+def _is_htmx(request):
+    # Detecta requisições HTMX para retornar apenas fragmentos HTML.
+    return request.headers.get("HX-Request") == "true"
 
 
 @login_required
 def servicos(request):
-    if request.user.is_superuser:
-        if request.method == "GET":
-            servicos = Servico.objects.all()
+    # Lista serviços disponíveis para administradores.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-            return render(request, "servicos.html", {"servicos": servicos})
-
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-
-    return redirect(reverse("home"))
+    servicos_queryset = Servico.objects.all().order_by("descricao")
+    return render(request, "servicos.html", {"servicos": servicos_queryset})
 
 
 @login_required
 def novo_servico(request):
-    if request.user.is_superuser:
-        if request.method == "GET":
-            return render(request, "novo_servico.html")
+    # Cria novo serviço com validações básicas.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-        elif request.method == "POST":
-            descricao = request.POST.get("descricao")
-            valor = request.POST.get("valor").replace(",", ".")
+    if request.method == "GET":
+        return render(request, "novo_servico.html")
 
-            if len(descricao.strip()) == 0 or len(valor.strip()) == 0:
-                messages.add_message(
-                    request, constants.ERROR, "Preencher todos os campos"
-                )
-                return redirect(reverse("novo_servico"))
+    descricao = (request.POST.get("descricao") or "").strip()
+    valor = (request.POST.get("valor") or "").replace(",", ".").strip()
 
-            try:
-                servico = Servico(descricao=descricao, valor=valor)
-                servico.save()
-                messages.add_message(request, constants.SUCCESS, "Serviço Cadastrado")
-                return redirect(reverse("servicos"))
+    if not descricao or not valor:
+        messages.error(request, "Preencher todos os campos")
+        return redirect(reverse("novo_servico"))
 
-            except:
-                messages.add_message(
-                    request, constants.ERROR, "Erro ao criar o serviço"
-                )
-                return redirect(reverse("novo_servico"))
+    try:
+        Servico.objects.create(descricao=descricao, valor=valor)
+    except (ValueError, ValidationError):
+        messages.error(request, "Erro ao criar o serviço")
+        return redirect(reverse("novo_servico"))
 
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-
-    return redirect(reverse("home"))
+    messages.success(request, "Serviço cadastrado")
+    return redirect(reverse("servicos"))
 
 
 @login_required
 def editar_servico(request, id):
-    if request.user.is_superuser:
-        servico = Servico.objects.get(id=id)
-        if request.method == "GET":
+    # Atualiza dados de serviço existente.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-            return render(request, "editar_servico.html", {"servico": servico})
+    servico = get_object_or_404(Servico, id=id)
+    if request.method == "GET":
+        return render(request, "editar_servico.html", {"servico": servico})
 
-        elif request.method == "POST":
-            descricao = request.POST.get("descricao")
-            valor = request.POST.get("valor").replace(",", ".")
+    descricao = (request.POST.get("descricao") or "").strip()
+    valor = (request.POST.get("valor") or "").replace(",", ".").strip()
 
-            if len(descricao.strip()) == 0 or len(valor.strip()) == 0:
-                messages.add_message(
-                    request, constants.ERROR, "Preencher todos os campos"
-                )
-                return redirect(f"/agendamentos/editar_servico/{id}")
+    if not descricao or not valor:
+        messages.error(request, "Preencher todos os campos")
+        return redirect(reverse("editar_servico", kwargs={"id": id}))
 
-            try:
-                servico.descricao = descricao
-                servico.valor = valor
-                servico.save()
-                messages.add_message(request, constants.SUCCESS, "Edição realizada!")
-            except:
-                messages.add_message(request, constants.ERROR, "Erro ao editar Produto")
-                return redirect(f"/agendamentos/editar_servico/{id}")
+    try:
+        servico.descricao = descricao
+        servico.valor = valor
+        servico.save(update_fields=["descricao", "valor"])
+    except (ValueError, ValidationError):
+        messages.error(request, "Erro ao editar serviço")
+        return redirect(reverse("editar_servico", kwargs={"id": id}))
 
-            return redirect(reverse("servicos"))
-
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-
-    return redirect(reverse("home"))
+    messages.success(request, "Edição realizada")
+    return redirect(reverse("servicos"))
 
 
 @login_required
 def excluir_servicos(request, id):
-    if request.user.is_superuser:
-        Servico.objects.get(id=id).delete()
-        messages.add_message(request, constants.SUCCESS, "Exclusão Realizada")
-        return redirect(reverse("servicos"))
+    # Exclui serviço apenas para administradores.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-
-    return redirect(reverse("home"))
+    servico = get_object_or_404(Servico, id=id)
+    servico.delete()
+    messages.success(request, "Exclusão realizada")
+    return redirect(reverse("servicos"))
 
 
 @login_required
 def agendamentos(request):
-    if request.method == "GET":
-        usuario = User.objects.get(id=request.user.id)
-        data_inicio = request.GET.get("data_inicio")
-        data_fim = request.GET.get("data_fim")
+    # Lista agendamentos com filtro opcional por período e suporte HTMX.
+    filtro_form = FiltroPeriodoForm(request.GET or None)
+    data_inicio = None
+    data_fim = None
 
-        agendamentos = Agendamento.objects.filter(usuario=usuario).order_by(
-            "-data_agendamento"
-        )
+    if filtro_form.is_valid():
+        data_inicio = filtro_form.cleaned_data.get("data_inicio")
+        data_fim = filtro_form.cleaned_data.get("data_fim")
+    elif request.GET:
+        messages.error(request, "Preencha as datas corretamente")
 
-        if usuario.is_superuser:
-            agendamentos = Agendamento.objects.all().order_by("-data_agendamento")
+    lista_agendamentos = listar_agendamentos(request.user, data_inicio, data_fim)
 
-        if data_inicio and data_fim:
-            try:
-                data_inicio = datetime.strptime(data_inicio, "%Y-%m-%d")
-                data_fim = (
-                    datetime.strptime(data_fim, "%Y-%m-%d")
-                    + timedelta(days=1)
-                    - timedelta(seconds=1)
-                )
-                agendamentos = agendamentos.filter(
-                    data_agendamento__range=[data_inicio, data_fim]
-                ).order_by("-data_agendamento")
-            except ValueError:
-                messages.add_message(
-                    request, constants.ERROR, "Preencha as datas corretamente"
-                )
-                return redirect(reverse("agendamentos"))
+    context = {
+        "agendamentos": lista_agendamentos,
+        "filtro_form": filtro_form,
+    }
+    if _is_htmx(request):
+        return render(request, "partials/_agendamentos_list.html", context)
 
-        return render(request, "agendamentos.html", {"agendamentos": agendamentos})
+    return render(request, "agendamentos.html", context)
 
 
 @login_required
 def novo_agendamento(request):
+    # Cria um novo agendamento para o usuário logado.
     if request.method == "GET":
-        servicos = Servico.objects.all()
-        return render(request, "novo_agendamento.html", {"servicos": servicos})
+        form = AgendamentoForm()
+        return render(request, "novo_agendamento.html", {"form": form})
 
-    elif request.method == "POST":
-        data = request.POST.get("data")
-        servicos = request.POST.getlist("servicos")
+    form = AgendamentoForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Favor preencher os campos corretamente")
+        return render(request, "novo_agendamento.html", {"form": form})
 
-        if len(data.strip()) == 0 or not servicos:
-            messages.add_message(
-                request, constants.ERROR, "Favor Preencher todos os campos"
-            )
-            return redirect(reverse("novo_agendamento"))
-
-        data_obj = datetime.strptime(data, "%Y-%m-%dT%H:%M")
-        semana = data_obj.strftime(
-            "%W"
-        )  # Obter a semana do ano considerando segunda-feira como o primeiro dia da semana
-
-        agendamento_na_semana = (
-            Agendamento.objects.annotate(semana_do_ano=ExtractWeek("data_agendamento"))
-            .filter(semana_do_ano=semana, usuario=request.user)
-            .first()
+    try:
+        criar_agendamento(
+            usuario=request.user,
+            data_agendamento=form.cleaned_data["data"],
+            servicos=form.cleaned_data["servicos"],
         )
+    except ValidationError as exc:
+        form.add_error(None, exc.message)
+        messages.error(request, exc.message)
+        return render(request, "novo_agendamento.html", {"form": form})
 
-        if (
-            agendamento_na_semana
-            and agendamento_na_semana.data_agendamento.day != data_obj.day
-        ):
-            messages.add_message(
-                request,
-                constants.ERROR,
-                f"Você já possui agendamendo na data {agendamento_na_semana.data_agendamento}, faça o novo agendamento para mesma data",
-            )
-            return redirect(reverse("novo_agendamento"))
-
-        try:
-            agendamento = Agendamento(data_agendamento=data, usuario=request.user)
-            agendamento.save()
-
-            for servico_id in servicos:
-                servico = Servico.objects.get(id=servico_id)
-                agendamento.servico.add(servico)
-
-            agendamento.save()
-            messages.add_message(request, constants.SUCCESS, "Agendamento Cadastrado")
-
-            return redirect(reverse("agendamentos"))
-
-        except:
-            messages.add_message(
-                request, constants.ERROR, "Erro ao Adicionar Agendamento"
-            )
-            return redirect(reverse("novo_agendamento"))
+    messages.success(request, "Agendamento cadastrado")
+    return redirect(reverse("agendamentos"))
 
 
 @login_required
 def editar_agendamento(request, id):
-    agendamento = Agendamento.objects.get(id=id)
-    if request.method == "GET":
-        servicos = Servico.objects.all()
+    # Edita agendamento com validações de permissão e regra de negócio.
+    agendamento = get_object_or_404(Agendamento.objects.prefetch_related("servico"), id=id)
 
-        data_limite = agendamento.data_agendamento - timedelta(days=2)
-
-        if datetime.now() > data_limite and not request.user.is_superuser:
-            messages.add_message(
-                request,
-                constants.ERROR,
-                "Não é possivel alterar o agendamento com menos de 2 dias de antecedencia, entrar em contato por telefone",
-            )
-            return redirect(reverse("agendamentos"))
-
-        context = {
-            "agendamento": agendamento,
-            "servicos": servicos,
-            "data_formatada": agendamento.data_agendamento.strftime("%Y-%m-%dT%H:%M"),
-        }
-
-        return render(request, "editar_agendamento.html", context)
-
-    elif request.method == "POST":
-        data = request.POST.get("data")
-        servicos = request.POST.getlist("servicos")
-
-        if len(data.strip()) == 0 or not servicos:
-            messages.add_message(
-                request, constants.ERROR, "Favor Preencher todos os campos"
-            )
-            return redirect(f"/agendamentos/editar_agendamento/{id}")
-
-        if not request.user.is_superuser:
-            data_obj = datetime.strptime(data, "%Y-%m-%dT%H:%M")
-            semana = data_obj.strftime(
-                "%W"
-            )  # Obter a semana do ano considerando segunda-feira como o primeiro dia da semana
-
-            agendamento_na_semana = (
-                Agendamento.objects.annotate(
-                    semana_do_ano=ExtractWeek("data_agendamento")
-                )
-                .filter(semana_do_ano=semana, usuario=request.user)
-                .first()
-            )
-
-            if (
-                agendamento_na_semana
-                and agendamento_na_semana.data_agendamento.day != data_obj.day
-            ):
-                messages.add_message(
-                    request,
-                    constants.ERROR,
-                    f"Você já possui agendamendo na data {agendamento_na_semana.data_agendamento}, faça o novo agendamento para mesma data",
-                )
-                return redirect(f"/agendamentos/editar_agendamento/{id}")
-
-        agendamento.data_agendamento = data
-        agendamento.servico.clear()
-        for servico_id in servicos:
-            servico = Servico.objects.get(id=servico_id)
-            agendamento.servico.add(servico)
-
-        agendamento.save()
-
+    if not request.user.is_superuser and agendamento.usuario_id != request.user.id:
+        messages.error(request, "Você não tem permissão para editar este agendamento")
         return redirect(reverse("agendamentos"))
+
+    if request.method == "GET":
+        form = AgendamentoForm(
+            initial={
+                "data": agendamento.data_agendamento.strftime("%Y-%m-%dT%H:%M"),
+                "servicos": agendamento.servico.all(),
+            }
+        )
+        return render(
+            request,
+            "editar_agendamento.html",
+            {"agendamento": agendamento, "form": form},
+        )
+
+    form = AgendamentoForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Favor preencher os campos corretamente")
+        return render(
+            request,
+            "editar_agendamento.html",
+            {"agendamento": agendamento, "form": form},
+        )
+
+    try:
+        atualizar_agendamento(
+            agendamento=agendamento,
+            data_agendamento=form.cleaned_data["data"],
+            servicos=form.cleaned_data["servicos"],
+            usuario_executor=request.user,
+        )
+    except ValidationError as exc:
+        form.add_error(None, exc.message)
+        messages.error(request, exc.message)
+        return render(
+            request,
+            "editar_agendamento.html",
+            {"agendamento": agendamento, "form": form},
+        )
+
+    messages.success(request, "Agendamento atualizado")
+    return redirect(reverse("agendamentos"))
 
 
 @login_required
 def excluir_agendamento(request, id):
-    if request.user.is_superuser:
-        Agendamento.objects.get(id=id).delete()
-        messages.add_message(request, constants.SUCCESS, "Exclusão Realizada")
-        return redirect(reverse("agendamentos"))
+    # Exclui agendamento apenas para administradores.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-
-    return redirect(reverse("home"))
+    agendamento = get_object_or_404(Agendamento, id=id)
+    agendamento.delete()
+    messages.success(request, "Exclusão realizada")
+    return redirect(reverse("agendamentos"))
 
 
 @login_required
 def aprovacao_agendamentos(request):
-    if request.user.is_superuser:
-        if request.method == "GET":
-            usuario = User.objects.get(id=request.user.id)
+    # Permite ao administrador aprovar/recusar/finalizar agendamentos.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-            agendamentos = Agendamento.objects.filter(usuario=request.user.id).order_by(
-                "-data_agendamento"
-            )
-            if usuario.is_superuser:
-                agendamentos = Agendamento.objects.all().order_by("-data_agendamento")
+    if request.method == "POST":
+        id_agendamento = request.POST.get("id_agendamento")
+        agendamento = get_object_or_404(Agendamento, id=id_agendamento)
 
-            return render(
-                request, "aprovacao_agendamentos.html", {"agendamentos": agendamentos}
-            )
-
-        elif request.method == "POST":
-            status = request.POST.get("status")
-            id_agendamento = request.POST.get("id_agendamento")
-
-            agendamento = Agendamento.objects.get(id=id_agendamento)
-            agendamento.status = status
-            agendamento.save()
-            messages.add_message(
+        form = StatusAgendamentoForm(request.POST)
+        if form.is_valid():
+            agendamento.status = form.cleaned_data["status"]
+            agendamento.save(update_fields=["status"])
+            messages.success(
                 request,
-                constants.SUCCESS,
-                f"O agendamento de {agendamento.usuario.first_name}, foi alterado.",
+                f"O agendamento de {agendamento.usuario.first_name} foi alterado.",
             )
+        else:
+            messages.error(request, "Status inválido.")
 
-            return redirect(reverse("aprovacao_agendamentos"))
+        return redirect(reverse("aprovacao_agendamentos"))
 
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
+    lista_agendamentos = (
+        Agendamento.objects.select_related("usuario")
+        .prefetch_related("servico")
+        .order_by("-data_agendamento")
     )
-
-    return redirect(reverse("home"))
+    return render(
+        request,
+        "aprovacao_agendamentos.html",
+        {"agendamentos": lista_agendamentos},
+    )
 
 
 @login_required
 def acompanhamento_negocio(request):
-    if request.user.is_superuser:
-        if request.method == "GET":
-            data_inicio = request.GET.get("data_inicio")
-            data_fim = request.GET.get("data_fim")
+    # Exibe indicadores consolidados de faturamento e volume.
+    if not request.user.is_superuser:
+        messages.error(request, "Permitido apenas para administradores")
+        return redirect(reverse("home"))
 
-            agendamentos = Agendamento.objects.all()
+    filtro_form = FiltroPeriodoForm(request.GET or None)
+    quantidade = None
+    soma_valores = None
 
-            if data_inicio and data_fim:
-                data_inicio = datetime.strptime(data_inicio, "%Y-%m-%d")
-                data_fim = (
-                    datetime.strptime(data_fim, "%Y-%m-%d")
-                    + timedelta(days=1)
-                    - timedelta(seconds=1)
-                )
-                agendamentos = agendamentos.filter(
-                    data_agendamento__range=[data_inicio, data_fim], status="FN"
-                )
-                quantidade_agendamentos = agendamentos.count()
-                soma_valores = agendamentos.aggregate(soma=Sum("servico__valor"))[
-                    "soma"
-                ]
+    if filtro_form.is_valid():
+        data_inicio = filtro_form.cleaned_data.get("data_inicio")
+        data_fim = filtro_form.cleaned_data.get("data_fim")
+        if data_inicio and data_fim:
+            metrica_periodo = calcular_metricas_negocio(data_inicio, data_fim)
+            quantidade = metrica_periodo["quantidade"]
+            soma_valores = metrica_periodo["soma_valores"]
+    elif request.GET:
+        messages.error(request, "Preencha as datas corretamente")
 
-                context = {
-                    "quantidade": quantidade_agendamentos,
-                    "soma_valores": soma_valores,
-                }
+    total_finalizados = Agendamento.objects.filter(status=Agendamento.Status.FINALIZADO)
+    totais = total_finalizados.aggregate(valor_total=Sum("servico__valor"))
 
-                return render(request, "acompanhamento_negocio.html", context)
-            agendamentos = agendamentos.filter(status="FN")
-            agendamentos_total = agendamentos.count()
-            valor_total = agendamentos.aggregate(soma=Sum("servico__valor"))["soma"]
-
-            context = {
-                "quantidade_total": agendamentos_total,
-                "valor_total": valor_total,
-            }
-
-            return render(request, "acompanhamento_negocio.html", context)
-
-    messages.add_message(
-        request, constants.ERROR, "Permitido apenas para administradores"
-    )
-    return redirect(reverse("home"))
+    context = {
+        "filtro_form": filtro_form,
+        "quantidade": quantidade,
+        "soma_valores": soma_valores,
+        "quantidade_total": total_finalizados.count(),
+        "valor_total": totais["valor_total"],
+    }
+    return render(request, "acompanhamento_negocio.html", context)

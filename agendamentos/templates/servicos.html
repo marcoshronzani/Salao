@@ -8,11 +8,7 @@
 
         <h2>Serviços</h2>
 
-        {% if messages %}
-          {% for message in messages %}
-              <div class="alert {{message.tags}}">{{message}}</div>
-          {% endfor %}
-        {% endif %}
+        {% include "partials/_messages.html" %}
     <br>
     <br>
     <a href="{% url 'novo_servico' %}" type="button" class="btn btn-success">Cadastrar Serviço</a>

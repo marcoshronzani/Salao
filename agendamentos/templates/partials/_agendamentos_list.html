@@ -1,0 +1,64 @@
+<div class="table-wrap desktop-table">
+  <table class="table table-hover align-middle">
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th>Status</th>
+        <th>Serviços</th>
+        {% if user.is_superuser %}
+          <th>Cliente</th>
+        {% endif %}
+        <th class="text-end">Ações</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for agendamento in agendamentos %}
+        <tr>
+          <td>{{ agendamento.data_agendamento|date:"d/m/Y H:i" }}</td>
+          <td>{{ agendamento.get_status_display }}</td>
+          <td>
+            <ul class="mb-0 ps-3">
+              {% for servico in agendamento.servico.all %}
+                <li>{{ servico.descricao }} - R$ {{ servico.valor }}</li>
+              {% endfor %}
+            </ul>
+          </td>
+          {% if user.is_superuser %}
+            <td>{{ agendamento.usuario.first_name }}</td>
+          {% endif %}
+          <td class="text-end">
+            <a href="{% url 'editar_agendamento' agendamento.id %}" class="btn btn-outline-primary btn-sm">
+              {% if user.is_superuser %}Editar/Excluir{% else %}Editar{% endif %}
+            </a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="{% if user.is_superuser %}5{% else %}4{% endif %}" class="text-center text-muted py-4">
+            Nenhum agendamento encontrado para este filtro.
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="mobile-list">
+  {% for agendamento in agendamentos %}
+    <article class="page-card mb-3">
+      <h3 class="h6 mb-1">{{ agendamento.data_agendamento|date:"d/m/Y H:i" }}</h3>
+      <p class="mb-1"><strong>Status:</strong> {{ agendamento.get_status_display }}</p>
+      {% if user.is_superuser %}
+        <p class="mb-1"><strong>Cliente:</strong> {{ agendamento.usuario.first_name }}</p>
+      {% endif %}
+      <ul class="mb-3 ps-3">
+        {% for servico in agendamento.servico.all %}
+          <li>{{ servico.descricao }} - R$ {{ servico.valor }}</li>
+        {% endfor %}
+      </ul>
+      <a href="{% url 'editar_agendamento' agendamento.id %}" class="btn btn-outline-primary btn-sm">Editar</a>
+    </article>
+  {% empty %}
+    <div class="page-card text-center text-muted">Nenhum agendamento encontrado.</div>
+  {% endfor %}
+</div>

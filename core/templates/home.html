@@ -1,14 +1,11 @@
 {% extends 'base.html' %}
 
 {% block 'body' %}
-
-<div class="container-fluid">
-    <div style="text-align: center">
-        <br>
-        {% if messages %}
-          {% for message in messages %}
-              <div class="alert {{message.tags}}">{{message}}</div>
-          {% endfor %}
-        {% endif %}
-
+<section class="page-shell">
+  {% include "partials/_messages.html" %}
+  <article class="page-card">
+    <h1 class="page-title">Bem-vindo ao sistema do salão</h1>
+    <p class="page-subtitle">Use o menu para acessar agendamentos, serviços e gestão.</p>
+  </article>
+</section>
 {% endblock %}

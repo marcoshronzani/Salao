@@ -1,34 +1,28 @@
-.bg-inscricao{
-    height: 100vh;
-    background-color: var(--dark-color);
-    padding-left: 1%;
-    }
-   
- 
+.bg-inscricao {
+  min-height: calc(100vh - 56px);
+  background-color: var(--dark-color);
+  padding: 1rem;
+}
 
-    .box-form{
-    width: 40%;
-    background-color: var(--main-color);
-    margin: 50%;
-    padding: 40px;
-    margin-top: 8%;
-    border-radius: 20px;
-    box-shadow: 1px 1px 5px 1px #0e0e0e;
-    height: 65vh;
-    }
+.box-form {
+  max-width: 680px;
+  background-color: var(--main-color);
+  margin: 2rem auto;
+  padding: 2rem;
+  border-radius: 1rem;
+  box-shadow: var(--shadow-soft);
+}
 
-    .link{
-    color: var(--differential-color);
-    text-decoration: none;
-    }
-    
-    .btn-principal{
-    background-color: transparent;
-    border: 1px solid var(--contrast-color);
-    color: white;
-    padding: 10px;
-    border-radius: 10px;
-    font-weight: bold;
-    }
+.link {
+  color: var(--differential-color);
+  text-decoration: none;
+}
 
-    
+.btn-principal {
+  background-color: transparent;
+  border: 1px solid var(--contrast-color);
+  color: white;
+  padding: 10px;
+  border-radius: 10px;
+  font-weight: bold;
+}

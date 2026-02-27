@@ -1,49 +1,38 @@
 {% extends 'base.html' %}
 
 {% block 'body' %}
+<section class="page-shell">
+  <header class="mb-3">
+    <h1 class="page-title">Acompanhamento do Negócio</h1>
+    <p class="page-subtitle">Indicadores de agendamentos finalizados e faturamento.</p>
+  </header>
 
-<div class="container">
-    <div style="text-align: center">
-        <br>
+  {% include "partials/_messages.html" %}
 
-        <h2>Acompanhamento do Negócio</h2>
-
-        {% if messages %}
-          {% for message in messages %}
-              <div class="alert {{message.tags}}">{{message}}</div>
-          {% endfor %}
-        {% endif %}
-      <br>
-      <br>
-    </div>
-    <div class="row">
-      <div class="col-md-3"></div>
-      <div class="col-md-8">
-        <form method="GET">
-          <label for="data_inicio">Data de Início:</label>
-          <input type="date" id="data_inicio" name="data_inicio">
-          
-          <label for="data_fim">Data de Fim:</label>
-          <input type="date" id="data_fim" name="data_fim">
-          
-          <button type="submit">Filtrar</button>
-        </form>
+  <section class="page-card mb-3">
+    <form method="GET" class="row g-2 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="{{ filtro_form.data_inicio.id_for_label }}">Data de Início</label>
+        {{ filtro_form.data_inicio }}
       </div>
-      <br>
-      <br>
-      <br>
-      <div class="col-md-3"></div>
-      <div class="col-md-6">
-        <h5><span class="badge badge-secondary">{{ quantidade }}  </span> - Agendamento(s) Finalizado(s) no período</h5>
-        <h5><span class="badge badge-secondary">R$ {{ soma_valores }}</span> - Valor Total do período</h5>
-        <br>
-        <hr>
-        <br>
-        <h5><span class="badge badge-secondary">{{ quantidade_total }}  </span> - Total de Agendamentos Finalizados</h5>
-        <h5><span class="badge badge-secondary">R$ {{ valor_total }}</span> - Valor Total</h5>
-    </div>
-    </div>
-    
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="{{ filtro_form.data_fim.id_for_label }}">Data de Fim</label>
+        {{ filtro_form.data_fim }}
+      </div>
+      <div class="col-12 col-md-4">
+        <button type="submit" class="btn btn-dark">Filtrar</button>
+      </div>
+    </form>
+  </section>
 
-
+  <section class="page-card">
+    <h2 class="h5">Período filtrado</h2>
+    <p><span class="badge text-bg-secondary">{{ quantidade|default:"-" }}</span> agendamento(s) finalizado(s)</p>
+    <p><span class="badge text-bg-secondary">R$ {{ soma_valores|default:"0,00" }}</span> valor total no período</p>
+    <hr>
+    <h2 class="h5">Acumulado</h2>
+    <p><span class="badge text-bg-secondary">{{ quantidade_total }}</span> total de agendamentos finalizados</p>
+    <p><span class="badge text-bg-secondary">R$ {{ valor_total|default:"0,00" }}</span> valor total acumulado</p>
+  </section>
+</section>
 {% endblock %}

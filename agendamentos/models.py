@@ -11,19 +11,30 @@ class Servico(models.Model):
 
 
 class Agendamento(models.Model):
-    choices_status = (
-        ("AG", "Aguardando Aprovação"),
-        ("AP", "Aprovado"),
-        ("RC", "Recusado"),
-        ("FN", "Finalizado"),
-    )
+    class Status(models.TextChoices):
+        AGUARDANDO = "AG", "Aguardando Aprovação"
+        APROVADO = "AP", "Aprovado"
+        RECUSADO = "RC", "Recusado"
+        FINALIZADO = "FN", "Finalizado"
+
+    choices_status = Status.choices
+
     usuario = models.ForeignKey(
         User,
-        on_delete=models.DO_NOTHING,
+        on_delete=models.PROTECT,
     )
     data_agendamento = models.DateTimeField()
     servico = models.ManyToManyField(Servico)
-    status = models.CharField(max_length=2, choices=choices_status, default="AG")
+    status = models.CharField(
+        max_length=2, choices=choices_status, default=Status.AGUARDANDO
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["data_agendamento"]),
+            models.Index(fields=["status"]),
+            models.Index(fields=["usuario"]),
+        ]
 
     def __str__(self):
         return f"Agendamento: {self.data_agendamento}"

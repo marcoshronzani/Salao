@@ -9,9 +9,7 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title" id="exampleModalLabel">Confirma a Exclusão ?</h5>
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-            <span aria-hidden="true">&times;</span>
-          </button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div style="text-align: center" class="modal-body">
             <a class="btn btn-danger btn-sm" href="{% url 'excluir_servico' servico.id %}">Excluir</a>
@@ -26,11 +24,7 @@
 
         <h2>Editar Serviço</h2>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert {{message.tags}}">{{message}}</div>
-            {% endfor %}
-        {% endif %}
+        {% include "partials/_messages.html" %}
 
     </div>
     <br>
@@ -44,7 +38,7 @@
         <br>
         <input class="btn btn-success btn-sm" type="Submit" value="Salvar">&nbsp&nbsp&nbsp
         <a href="{% url 'servicos' %}" class="btn btn-primary btn-sm">Cancelar</a>&nbsp&nbsp&nbsp
-        <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#exampleModal">
+        <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#exampleModal">
             Excluir
         </button>
     </form>

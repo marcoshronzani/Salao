@@ -8,11 +8,7 @@
 
         <h2>Aprovação de Agendamentos</h2>
 
-        {% if messages %}
-          {% for message in messages %}
-              <div class="alert {{message.tags}}">{{message}}</div>
-          {% endfor %}
-        {% endif %}
+        {% include "partials/_messages.html" %}
     <br>
     <br>
 

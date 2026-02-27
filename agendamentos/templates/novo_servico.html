@@ -10,11 +10,7 @@
 
         <h2>Cadastrar Serviço</h2>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert {{message.tags}}">{{message}}</div>
-            {% endfor %}
-        {% endif %}
+        {% include "partials/_messages.html" %}
 
     </div>
     <br>
